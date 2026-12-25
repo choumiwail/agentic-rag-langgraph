@@ -1,0 +1,86 @@
+
+# ==========================================
+# Variables d'environnement et secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+!.env.template
+
+# Credentials
+credentials.json
+service-account*.json
+application_default_credentials.json
+secrets/
+secrets.toml
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ==========================================
+# LangGraph
+# ==========================================
+.langgraph_api/
+*.pdf
+.chroma/
+
+# ==========================================
+# Python
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# ==========================================
+# Environnements virtuels
+# ==========================================
+.venv/
+venv/
+env/
+
+# ==========================================
+# Tests et couverture
+# ==========================================
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# ==========================================
+# Outils d'analyse
+# ==========================================
+.mypy_cache/
+.ruff_cache/
+.pyright/
+
+# ==========================================
+# IDE
+# ==========================================
+.vscode/
+.idea/
+
+# ==========================================
+# Logs et fichiers temporaires
+# ==========================================
+*.log
+logs/
+*.tmp
+
+# ==========================================
+# Jupyter Notebook
+# ==========================================
+.ipynb_checkpoints/
+
+# ==========================================
+# Windows et autres systèmes
+# ==========================================
+Thumbs.db
+Desktop.ini
+.DS_Store
