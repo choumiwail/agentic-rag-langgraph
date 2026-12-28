@@ -4,6 +4,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
+from typing import NamedTuple
 from uuid import uuid4
 
 import tiktoken
@@ -22,6 +23,7 @@ from pypdf.errors import PyPdfError
 
 ROOT = Path(__file__).resolve().parent
 MODEL = "gpt-6-astra"
+MAX_RESULTS = 10
 _index_lock = Lock()
 
 
@@ -40,7 +42,7 @@ def cv_path() -> Path:
         if not path.is_file() or path.suffix.lower() != ".pdf":
             raise ValueError("CV_PATH doit désigner un fichier PDF existant.")
         return path
-    files = [p for p in ROOT.glob("*.pdf") if p.is_file()]
+    files = [p for p in ROOT.glob("*.pdf", case_sensitive=False) if p.is_file()]
     if len(files) != 1:
         raise ValueError("Aucun PDF unique à la racine. Définissez CV_PATH.")
     return files[0]
@@ -53,7 +55,9 @@ def make_splitter() -> RecursiveCharacterTextSplitter:
     except KeyError:
         encoding = "o200k_base"
     return RecursiveCharacterTextSplitter.from_tiktoken_encoder(
-        encoding_name=encoding, chunk_size=300, chunk_overlap=20,
+        encoding_name=encoding,
+        chunk_size=300,
+        chunk_overlap=20,
         disallowed_special=(),
     )
 
@@ -86,29 +90,52 @@ def build_retriever(
         embedding=embeddings,
         collection_name=f"cv_data_collection_{uuid4().hex}",
     )
-    return store.as_retriever(search_kwargs={"k": min(10, len(chunks))})
+    return store.as_retriever(search_kwargs={"k": min(MAX_RESULTS, len(chunks))})
+
+
+class _PdfVersion(NamedTuple):
+    """Clé commune au découpage local et à l'index vectoriel."""
+
+    path: Path
+    modified_ns: int
+    size: int
+
+
+def _current_version() -> _PdfVersion:
+    path = cv_path()
+    info = path.stat()
+    return _PdfVersion(path, info.st_mtime_ns, info.st_size)
 
 
 @lru_cache(maxsize=1)
-def _index(path: Path, modified_ns: int, size: int) -> VectorStoreRetriever:
-    """La date et la taille invalident le cache après modification du PDF."""
-    return build_retriever(load_chunks(path), OpenAIEmbeddings())
+def _chunks(version: _PdfVersion) -> list[Document]:
+    return load_chunks(version.path)
+
+
+def count_chunks() -> int:
+    """Prépare le découpage pour le notebook sans appeler OpenAI."""
+    with _index_lock:
+        return len(_chunks(_current_version()))
+
+
+@lru_cache(maxsize=1)
+def _index(version: _PdfVersion) -> VectorStoreRetriever:
+    return build_retriever(_chunks(version), OpenAIEmbeddings())
 
 
 def get_retriever() -> VectorStoreRetriever:
     """Sérialise la première indexation entre les requêtes concurrentes."""
     with _index_lock:
-        path = cv_path()
-        info = path.stat()
-        return _index(path, info.st_mtime_ns, info.st_size)
+        return _index(_current_version())
 
 
 @tool
 def retriever_tool(query: str) -> str:
     """Recherche identité, diplômes, expériences et compétences dans le CV."""
-    if not query.strip():
+    query = query.strip()
+    if not query:
         return "Précisez la recherche."
-    docs = get_retriever().invoke(query.strip())
+    docs = get_retriever().invoke(query)
     return "\n\n".join(d.page_content for d in docs) or "Aucun extrait trouvé."
 
 
